@@ -22,7 +22,7 @@ jobs:
         include:
           - { os: ubuntu-24.04, tag: linux-x86_64 }
           - { os: ubuntu-24.04, tag: windows-x86_64, cross: windows }
-          - { os: macos-14,     tag: macos-arm64 }
+          - { os: macos-15,     tag: macos-arm64 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

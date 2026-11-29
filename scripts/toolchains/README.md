@@ -11,7 +11,7 @@ los pasos de devkitPro (Switch, 3DS) necesitan `sudo`.
 | Nintendo Switch | `setup_switch.sh devkitpro` → `rust` → `mesa` | **sí** (devkitPro) | compila `babel-recomp.nro`; probado en consola |
 | Nintendo 3DS | `setup_3ds.sh` (devkitPro `3ds-dev` + makerom + bannertool) | **sí** (devkitPro) | compila `.3dsx` y `.cia`; probado en Azahar |
 | PlayStation Vita | `setup_vita.sh` (VitaSDK) | no | compila el `.vpk`; probado en Vita3K |
-| macOS | — | — | lo compila el CI de GitHub (macos-14) |
+| macOS | — | — | lo compila el CI de GitHub (macos-15) |
 
 ## Windows
 
