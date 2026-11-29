@@ -46,6 +46,10 @@ jobs:
           if [ "${{ matrix.cross }}" = windows ]; then
             EXTRA="-DCMAKE_TOOLCHAIN_FILE=scripts/toolchains/windows-llvm-mingw.cmake"
           fi
+          # Without this the binary requires the runner's own macOS version.
+          if [ "$RUNNER_OS" = macOS ]; then
+            EXTRA="-DCMAKE_OSX_DEPLOYMENT_TARGET=14.0"
+          fi
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release $EXTRA
       - name: Build
         run: cmake --build build
