@@ -16,8 +16,8 @@
  *    sees a different pointer per song.
  *  - The music loader ($02:8B91) sends $FF, uploads the song through the IPL,
  *    waits three frames and sends $01. That start is recognised on the APU
- *    port and the song pointer the loader was given ($3E-$40) says which
- *    song started:
+ *    port and the song pointer the loader was given ($3E-$40, or
+ *    $0687-$0689 when a script changes the music) says which song started:
  *    a copy starts its MSU-1 track, a real song stops MSU-1 playback.
  *  - $F1 (music fade, COP 05) and $F2 (fade before a song change) fade the
  *    MSU-1 volume out; $F0 stops it.
@@ -133,6 +133,11 @@ static void Stop(void)
     g_track = 0, g_fading = 0;
 }
 
+static uint32_t SongPointer(const uint8_t *ram, uint16_t at)
+{
+    return ram[at] | ram[at + 1] << 8 | ram[at + 2] << 16;
+}
+
 static int ApuWrite(uint16_t reg, uint8_t value)
 {
     if (reg != 0x2140)
@@ -152,9 +157,12 @@ static int ApuWrite(uint16_t reg, uint8_t value)
         }
         g_loading = 0;
         if (value == 0x01) {   /* the loader's start, after the upload settled */
-            /* $3E-$40: the song the loader was given ($46 has moved on). */
+            /* The song just uploaded ($46 has moved on): a script's change
+             * ($03:E21E, which holds $06FA at $FFFF until this start) leaves
+             * it in $0687-$0689; the map loader's is in $3E-$40. */
             const uint8_t *ram = g_snes->ram;
-            const uint32_t ptr = ram[0x3E] | ram[0x3F] << 8 | ram[0x40] << 16;
+            const bool scripted = ram[0x06FA] == 0xFF && ram[0x06FB] == 0xFF;
+            const uint32_t ptr = SongPointer(ram, scripted ? 0x0687 : 0x003E);
             /* A copy means MSU-1; the loader's own $06F2 says which id. */
             int id = 0, track = 0;
             for (int i = 0; i < g_ncopies; i++)
@@ -192,7 +200,7 @@ static int ApuWrite(uint16_t reg, uint8_t value)
 static void Resync(void)
 {
     const uint8_t *ram = g_snes->ram;
-    const uint32_t ptr = ram[0x0687] | ram[0x0688] << 8 | ram[0x0689] << 16;
+    const uint32_t ptr = SongPointer(ram, 0x0687);
     int track = 0;
     for (int i = 0; i < g_ncopies; i++)
         if (g_copies[i].addr == ptr)

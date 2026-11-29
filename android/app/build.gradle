@@ -2,6 +2,17 @@ plugins {
     id 'com.android.application'
 }
 
+// The VERSION file (major.minor[.patch]) names the release; Android also
+// needs a number that grows with it: 1.0.1 -> 10001.
+def gameVersion = file('../../VERSION').text.trim()
+def versionParts = (gameVersion.tokenize('.') + ['0', '0']).take(3)*.toInteger()
+def gameVersionCode = versionParts[0] * 10000 + versionParts[1] * 100 + versionParts[2]
+
+// Every release must be signed with the same key, or Android refuses to
+// install it over the previous one. BABEL_KEYSTORE names that key; without it
+// the build uses this machine's debug key (a local debug key signed v1.0).
+def releaseKeystore = System.getenv('BABEL_KEYSTORE')
+
 // The native side is the game's own CMake project (two levels up), built as
 // libmain.so with SDL3 linked in statically.
 android {
@@ -12,8 +23,8 @@ android {
         applicationId "com.mr0ta.babelrecomp"
         minSdkVersion 24
         targetSdkVersion 35
-        versionCode 1
-        versionName "1.0"
+        versionCode gameVersionCode
+        versionName gameVersion
         externalNativeBuild {
             cmake {
                 arguments "-DANDROID_PLATFORM=android-24", "-DANDROID_STL=c++_static",
@@ -22,11 +33,21 @@ android {
             }
         }
     }
+    signingConfigs {
+        if (releaseKeystore) {
+            release {
+                storeFile file(releaseKeystore)
+                storePassword System.getenv('BABEL_KEYSTORE_PASSWORD') ?: 'android'
+                keyAlias System.getenv('BABEL_KEY_ALIAS') ?: 'androiddebugkey'
+                keyPassword System.getenv('BABEL_KEY_PASSWORD') ?: 'android'
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
-            signingConfig signingConfigs.debug   // sign your own for distribution
+            signingConfig releaseKeystore ? signingConfigs.release : signingConfigs.debug
         }
     }
     externalNativeBuild {

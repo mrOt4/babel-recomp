@@ -2932,6 +2932,19 @@ static void netplay_poll_events(void *ctx, int *want_soft_exit) {
 }
 #endif /* SNES_HAS_LOBBY_CLIENT */
 
+/* A refusal before there is a window. Android and Windows show the player no
+ * console, so without this the game just closes. */
+static void ShowStartupError(const char *title, const char *message) {
+  host_report_breadcrumb("startup refused: %s", message);
+#if defined(__ANDROID__) || defined(_WIN32)
+  const char *vd = getenv("SDL_VIDEODRIVER");
+  if (!vd || strcmp(vd, "dummy") != 0)
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title, message, NULL);
+#else
+  (void)title;
+#endif
+}
+
 /* The dump this project was generated from, if the player parked a copy next
  * to the executable or in the working directory. Not a requirement — it is
  * the habit tools/regen.sh documents, and skipping the prompt for someone
@@ -3201,6 +3214,11 @@ int snesrecomp_desktop_main(const SnesDesktopHostGame *game, int argc, char **ar
   g_config.fullscreen = 0;
   g_config.frame_skip = true;
   g_config.new_renderer = true;
+#endif
+#if defined(__ANDROID__)
+  /* Windowed only leaves the system bars over the picture, and the config.ini
+   * a first run writes says Fullscreen = 0. */
+  g_config.fullscreen = 1;
 #endif
 #if defined(__SWITCH__)
   /* Safe boot (ZL+R3 held at start): no shader, the default presenter. */
@@ -3526,6 +3544,18 @@ int snesrecomp_desktop_main(const SnesDesktopHostGame *game, int argc, char **ar
                 "[--framedump <dir>] [--launcher|--no-launcher] [path-to-rom.sfc]\n"
                 "You must legally own a copy of %s.\n",
                 program_path ? program_path : "<exe>", game->display_name);
+#if defined(__ANDROID__)
+        {
+          /* No file picker here: say where the file goes. */
+          char where[1024] = "", msg[1400];
+          if (!snesrecomp_exe_dir_path(game->rom_file, where, sizeof(where)))
+            snprintf(where, sizeof(where), "%s", game->rom_file);
+          snprintf(msg, sizeof(msg),
+                   "No ROM found.\n\nCopy your own ROM of %s to:\n\n%s\n\n"
+                   "Then open the app again.", game->display_name, where);
+          ShowStartupError(game->display_name, msg);
+        }
+#endif
         return 1;
       }
     }
@@ -3544,6 +3574,12 @@ int snesrecomp_desktop_main(const SnesDesktopHostGame *game, int argc, char **ar
    * refusal, not a silent fallback. */
   if (g_mods_ready && !snes_mod_runtime_commit_c(rom_path_buf)) {
     fprintf(stderr, "mods: plan rejected: %s\n", snes_mod_runtime_last_error_c());
+    {
+      char msg[1600];
+      snprintf(msg, sizeof(msg), "The game cannot start:\n%s\n\nROM file: %s",
+               snes_mod_runtime_last_error_c(), rom_path_buf);
+      ShowStartupError(game->display_name, msg);
+    }
     return 1;
   }
 #endif

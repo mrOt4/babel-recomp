@@ -67,6 +67,28 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             "ndk;27.3.13750724" "cmake;3.31.6" "platforms;android-35"
+      # Releases are only installable over each other when signed with one key
+      # (secret ANDROID_KEYSTORE_BASE64, see android/app/build.gradle). A tag
+      # build without it still compiles, but publishes no APK: attach one
+      # signed locally.
+      - name: Signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            {
+              echo "BABEL_KEYSTORE=$RUNNER_TEMP/release.keystore"
+              echo "BABEL_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+              echo "BABEL_KEY_ALIAS=$KEY_ALIAS"
+              echo "BABEL_KEY_PASSWORD=$KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            echo "::warning::No signing key: the release gets no APK from this run."
+          fi
       - name: Build APK
         working-directory: android
         run: ./gradlew --no-daemon assembleRelease
@@ -76,6 +98,7 @@ jobs:
           cp android/app/build/outputs/apk/release/app-release.apk \
              dist/babel-recomp-$(tr -d '[:space:]' < VERSION)-android-arm64.apk
       - uses: actions/upload-artifact@v4
+        if: env.BABEL_KEYSTORE != '' || !startsWith(github.ref, 'refs/tags/')
         with:
           name: android-arm64
           path: dist/*.apk
@@ -122,7 +145,10 @@ jobs:
         with: { name: vita, path: dist/*.vpk }
 
   release:
-    if: always() && startsWith(github.ref, 'refs/tags/v')
+    # Desktop and Android must succeed; the best-effort consoles may not.
+    if: >-
+      !cancelled() && startsWith(github.ref, 'refs/tags/v') &&
+      needs.desktop.result == 'success' && needs.android.result == 'success'
     needs: [desktop, android, n3ds, vita]
     runs-on: ubuntu-24.04
     steps:
